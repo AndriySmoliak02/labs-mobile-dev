@@ -16,11 +16,21 @@ class SessionCubit extends Cubit<SessionState> {
 
   final ProfileRepository _repository;
 
-  Future<void> signIn(String name, String email) async {
+  Future<void> register(String name, String email, String password) async {
     emit(SessionState(profile: state.profile, isBusy: true));
     final profile = UserProfile(name: name.trim(), email: email.trim());
     try {
-      await _repository.saveProfile(profile);
+      await _repository.register(profile, password);
+      emit(SessionState(profile: profile));
+    } on ProfileRepositoryException catch (error) {
+      emit(SessionState(profile: state.profile, error: error.message));
+    }
+  }
+
+  Future<void> signIn(String email, String password) async {
+    emit(SessionState(profile: state.profile, isBusy: true));
+    try {
+      final profile = await _repository.signIn(email, password);
       emit(SessionState(profile: profile));
     } on ProfileRepositoryException catch (error) {
       emit(SessionState(profile: state.profile, error: error.message));

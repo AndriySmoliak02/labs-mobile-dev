@@ -2,10 +2,41 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lab_06/logic/session/session_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
-  static final _formKey = GlobalKey<FormState>();
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isRegistering = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final cubit = context.read<SessionCubit>();
+    if (_isRegistering) {
+      cubit.register(
+        _nameController.text.trim(),
+        _emailController.text.trim(),
+        _passwordController.text,
+      );
+    } else {
+      cubit.signIn(_emailController.text.trim(), _passwordController.text);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,8 +49,6 @@ class LoginScreen extends StatelessWidget {
         }
       },
       builder: (context, state) {
-        var name = '';
-        var email = '';
         return Scaffold(
           body: SafeArea(
             child: Center(
@@ -39,69 +68,90 @@ class LoginScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Ваш Smart Garden — під контролем',
+                          'Безпека дому',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Увійдіть у локальний профіль, щоб продовжити.',
+                        Text(
+                          _isRegistering
+                              ? 'Створіть локальний акаунт.'
+                              : 'Увійдіть у свій акаунт.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 32),
-                        TextFormField(
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'Ім’я',
-                            prefixIcon: Icon(Icons.person_outline),
+                        if (_isRegistering) ...<Widget>[
+                          TextFormField(
+                            controller: _nameController,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Ім’я',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                            validator: (value) =>
+                                _isRegistering &&
+                                    (value == null || value.trim().isEmpty)
+                                ? 'Введіть ім’я.'
+                                : null,
                           ),
-                          onSaved: (value) => name = value?.trim() ?? '',
-                          validator: (value) =>
-                              value == null || value.trim().isEmpty
-                              ? 'Введіть ім’я.'
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
+                          const SizedBox(height: 14),
+                        ],
                         TextFormField(
+                          controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.done,
+                          textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Електронна пошта',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
-                          onSaved: (value) => email = value?.trim() ?? '',
                           validator: (value) =>
                               value == null ||
                                   !RegExp(r'^[^@]+@[^@]+\.[^@]+$')
                                       .hasMatch(value.trim())
                               ? 'Введіть коректну електронну пошту.'
                               : null,
-                          onFieldSubmitted: (_) {
-                            final form = _formKey.currentState!;
-                            if (!form.validate() || state.isBusy) return;
-                            form.save();
-                            context.read<SessionCubit>().signIn(name, email);
-                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: true,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Пароль',
+                            prefixIcon: Icon(Icons.lock_outline),
+                          ),
+                          validator: (value) =>
+                              value == null || value.length < 8
+                              ? 'Пароль має містити щонайменше 8 символів.'
+                              : null,
+                          onFieldSubmitted: (_) =>
+                              state.isBusy ? null : _submit(),
                         ),
                         const SizedBox(height: 22),
                         SizedBox(
                           height: 52,
                           child: FilledButton(
-                            onPressed: state.isBusy
-                                ? null
-                                : () {
-                                    final form = _formKey.currentState!;
-                                    if (!form.validate()) return;
-                                    form.save();
-                                    context.read<SessionCubit>().signIn(
-                                      name,
-                                      email,
-                                    );
-                                  },
+                            onPressed: state.isBusy ? null : _submit,
                             child: Text(
-                              state.isBusy ? 'Збереження…' : 'Продовжити',
+                              state.isBusy
+                                  ? 'Зачекайте…'
+                                  : _isRegistering
+                                  ? 'Створити акаунт'
+                                  : 'Увійти',
                             ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: state.isBusy
+                              ? null
+                              : () => setState(
+                                  () => _isRegistering = !_isRegistering,
+                                ),
+                          child: Text(
+                            _isRegistering
+                                ? 'Вже маєте акаунт? Увійти'
+                                : 'Новий користувач? Створити акаунт',
                           ),
                         ),
                       ],

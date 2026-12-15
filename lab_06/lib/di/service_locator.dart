@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:lab_06/data/credential_store.dart';
 import 'package:lab_06/data/http_task_repository.dart';
 import 'package:lab_06/data/preferences_profile_repository.dart';
 import 'package:lab_06/data/preferences_task_cache.dart';
@@ -18,6 +20,9 @@ final GetIt getIt = GetIt.instance;
 Future<void> configureDependencies() async {
   final preferences = await SharedPreferences.getInstance();
   getIt.registerSingleton<SharedPreferences>(preferences);
+  getIt.registerLazySingleton<CredentialStore>(
+    () => SecureCredentialStore(const FlutterSecureStorage()),
+  );
   getIt.registerLazySingleton<http.Client>(
     http.Client.new,
     dispose: (client) => client.close(),
@@ -26,7 +31,10 @@ Future<void> configureDependencies() async {
     () => PreferencesTaskCache(getIt<SharedPreferences>()),
   );
   getIt.registerLazySingleton<ProfileRepository>(
-    () => PreferencesProfileRepository(getIt<SharedPreferences>()),
+    () => PreferencesProfileRepository(
+      getIt<SharedPreferences>(),
+      getIt<CredentialStore>(),
+    ),
   );
   getIt.registerLazySingleton<TaskRepository>(
     () => HttpTaskRepository(getIt<http.Client>(), getIt<TaskCache>()),
