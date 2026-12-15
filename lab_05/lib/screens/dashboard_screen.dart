@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({required this.onLogout, super.key});
+
+  final Future<void> Function() onLogout;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -60,6 +62,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: const Text('Безпека дому'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Вийти',
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+          ),
           IconButton(
             tooltip: 'Оновити',
             onPressed: _load,
