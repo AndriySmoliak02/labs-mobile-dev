@@ -1,18 +1,31 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:lab_05/domain/security_sensor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class SensorSnapshot {
+  const SensorSnapshot({required this.sensors, required this.isCached});
+
+  final List<SecuritySensor> sensors;
+  final bool isCached;
+}
+
+class SensorRepositoryException implements Exception {
+  const SensorRepositoryException(this.message);
+
+  final String message;
+}
+
 class SecuritySensorRepository {
   SecuritySensorRepository(this._client, this._preferences);
 
   static const _cacheKey = 'lab5_security_sensors';
-  static const _liveKey = 'lab5_security_live';
   final http.Client _client;
   final SharedPreferences _preferences;
 
-  Future<List<SecuritySensor>> fetch() async {
+  Future<SensorSnapshot> fetch() async {
     try {
       final uri = Uri.parse(
         'https://air-quality-api.open-meteo.com/v1/air-quality'
@@ -22,32 +35,43 @@ class SecuritySensorRepository {
       final response = await _client
           .get(uri)
           .timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) throw Exception('REST API error');
+      if (response.statusCode != 200) {
+        return await _cachedOrThrow(
+          'Сервер повернув HTTP ${response.statusCode}.',
+        );
+      }
 
       final json = jsonDecode(response.body) as Map<String, Object?>;
-      final current = json['current'] as Map<String, Object?>;
+      final current = json['current'];
+      if (current is! Map<String, dynamic> ||
+          current['pm2_5'] is! num ||
+          current['carbon_monoxide'] is! num) {
+        throw const FormatException(
+          'Відповідь API не містить показників PM2.5 і CO.',
+        );
+      }
       final pm25 = (current['pm2_5'] as num).toDouble();
       final carbonMonoxide = (current['carbon_monoxide'] as num).toDouble();
       final sensors = <SecuritySensor>[
         SecuritySensor(
-          id: 'smoke',
-          title: 'Датчик диму',
-          location: 'Кухня',
+          id: 'pm25',
+          title: 'PM2.5 у зовнішньому повітрі',
+          location: 'Київ · Open-Meteo',
           value: pm25.toStringAsFixed(1),
-          unit: 'ug/m3',
+          unit: 'μg/m³',
           triggered: pm25 >= 35,
         ),
         SecuritySensor(
-          id: 'gas',
-          title: 'Датчик газу',
-          location: 'Кухня',
+          id: 'co',
+          title: 'CO у зовнішньому повітрі',
+          location: 'Київ · Open-Meteo',
           value: carbonMonoxide.toStringAsFixed(0),
-          unit: 'ug/m3',
+          unit: 'μg/m³',
           triggered: carbonMonoxide >= 1000,
         ),
         const SecuritySensor(
           id: 'leak',
-          title: 'Протікання',
+          title: 'Протікання води · демо',
           location: 'Ванна',
           value: 'Сухо',
           unit: '',
@@ -55,7 +79,7 @@ class SecuritySensorRepository {
         ),
         const SecuritySensor(
           id: 'door',
-          title: 'Двері',
+          title: 'Двері · демо',
           location: 'Вхід',
           value: 'Закрито',
           unit: '',
@@ -63,7 +87,7 @@ class SecuritySensorRepository {
         ),
         const SecuritySensor(
           id: 'motion',
-          title: 'Рух',
+          title: 'Рух · демо',
           location: 'Коридор',
           value: 'Спокійно',
           unit: '',
@@ -74,14 +98,25 @@ class SecuritySensorRepository {
         _cacheKey,
         jsonEncode(sensors.map((sensor) => sensor.toJson()).toList()),
       );
-      await _preferences.setBool(_liveKey, true);
-      return sensors;
-    } catch (_) {
-      await _preferences.remove(_liveKey);
-      final cached = _preferences.getString(_cacheKey);
-      if (cached == null) return const <SecuritySensor>[];
-      final records = jsonDecode(cached) as List<Object?>;
-      return records
+      return SensorSnapshot(sensors: sensors, isCached: false);
+    } on http.ClientException {
+      return await _cachedOrThrow('Не вдалося з’єднатися із сервером.');
+    } on TimeoutException {
+      return await _cachedOrThrow('Час очікування відповіді минув.');
+    } on FormatException catch (error) {
+      return await _cachedOrThrow('Некоректна відповідь API: ${error.message}');
+    }
+  }
+
+  Future<SensorSnapshot> _cachedOrThrow(String cause) async {
+    final cached = _preferences.getString(_cacheKey);
+    if (cached == null) throw SensorRepositoryException(cause);
+    try {
+      final decoded = jsonDecode(cached);
+      if (decoded is! List<Object?>) {
+        throw const FormatException('Некоректний формат кешу.');
+      }
+      final sensors = decoded
           .whereType<Map>()
           .map(
             (record) => SecuritySensor.fromJson(
@@ -89,6 +124,20 @@ class SecuritySensorRepository {
             ),
           )
           .toList();
+      if (sensors.isEmpty) {
+        throw const FormatException('Кеш датчиків порожній.');
+      }
+      return SensorSnapshot(sensors: sensors, isCached: true);
+    } on FormatException catch (error) {
+      throw SensorRepositoryException(
+        'Немає доступу до API, а кеш пошкоджений: ${error.message}',
+      );
+    } on TypeError {
+      throw const SensorRepositoryException(
+        'Немає доступу до API, а формат кешу некоректний.',
+      );
     }
   }
+
+  void close() => _client.close();
 }

@@ -15,6 +15,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<SecuritySensor> _sensors = <SecuritySensor>[];
   bool _loading = true;
   bool _cached = false;
+  String? _error;
   SecuritySensorRepository? _repository;
 
   @override
@@ -23,20 +24,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final preferences = await SharedPreferences.getInstance();
-    _repository ??= SecuritySensorRepository(http.Client(), preferences);
-    final sensors = await _repository!.fetch();
-    if (!mounted) return;
-    setState(() {
-      _sensors = sensors;
-      _cached = !preferences.containsKey('lab5_security_live');
-      _loading = false;
-    });
+  @override
+  void dispose() {
+    _repository?.close();
+    super.dispose();
   }
 
-  @override
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      _repository ??= SecuritySensorRepository(http.Client(), preferences);
+      final snapshot = await _repository!.fetch();
+      if (!mounted) return;
+      setState(() {
+        _sensors = snapshot.sensors;
+        _cached = snapshot.isCached;
+        _loading = false;
+      });
+    } on SensorRepositoryException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -54,6 +71,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onRefresh: _load,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? ListView(
+                children: <Widget>[
+                  const SizedBox(height: 100),
+                  Center(child: Text(_error!)),
+                  Center(
+                    child: TextButton(
+                      onPressed: _load,
+                      child: const Text('Спробувати ще раз'),
+                    ),
+                  ),
+                ],
+              )
             : _sensors.isEmpty
             ? ListView(
                 children: const <Widget>[
@@ -100,7 +130,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               '${sensor.value}${sensor.unit.isEmpty ? '' : ' ${sensor.unit}'}',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            Text(sensor.triggered ? 'ТРИВОГА' : 'Норма'),
+            Text(
+              sensor.triggered
+                  ? sensor.id == 'pm25' || sensor.id == 'co'
+                        ? 'Підвищений рівень'
+                        : 'ТРИВОГА'
+                  : sensor.id == 'pm25' || sensor.id == 'co'
+                  ? 'У межах порогу'
+                  : 'Норма',
+            ),
           ],
         ),
       ),
