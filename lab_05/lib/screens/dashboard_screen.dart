@@ -1,12 +1,18 @@
 import 'package:http/http.dart' as http;
 import 'package:lab_05/data/security_sensor_repository.dart';
+import 'package:lab_05/domain/profile.dart';
 import 'package:lab_05/domain/security_sensor.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({required this.onLogout, super.key});
+  const DashboardScreen({
+    required this.profile,
+    required this.onLogout,
+    super.key,
+  });
 
+  final UserProfile profile;
   final Future<void> Function() onLogout;
 
   @override
@@ -102,7 +108,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.all(16),
                 children: <Widget>[
                   Text(
-                    'Автоматичний вхід · акаунт «Гість»',
+                    'Автоматичний вхід · акаунт «${widget.profile.name}»',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),

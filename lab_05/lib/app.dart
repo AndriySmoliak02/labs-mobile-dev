@@ -45,7 +45,7 @@ class _LabFiveAppState extends State<LabFiveApp> {
       theme: buildAppTheme(),
       home: _profile == null
           ? LoginScreen(onSignIn: _signIn, onRegister: _register)
-          : DashboardScreen(onLogout: _signOut),
+          : DashboardScreen(profile: _profile!, onLogout: _signOut),
     );
   }
 }
