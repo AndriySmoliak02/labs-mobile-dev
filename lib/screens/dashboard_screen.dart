@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
-import 'package:lab_07/data/native_flashlight_service.dart';
+import 'package:flashlight_plugin/flashlight_plugin.dart';
 import 'package:lab_07/di/service_locator.dart';
 import 'package:lab_07/domain/profile.dart';
 import 'package:lab_07/logic/sensors/sensor_cubit.dart';
@@ -18,17 +18,36 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final NativeFlashlightService _flashlight = NativeFlashlightService();
-  bool _flashlightEnabled = false;
   bool _flashlightBusy = false;
 
   Future<void> _toggleFlashlight() async {
     if (_flashlightBusy) return;
     setState(() => _flashlightBusy = true);
     try {
-      final enabled = await _flashlight.setEnabled(!_flashlightEnabled);
+      final enabled = await FlashlightPlugin.toggle();
       if (!mounted) return;
-      setState(() => _flashlightEnabled = enabled);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(enabled ? 'Ліхтарик увімкнено' : 'Ліхтарик вимкнено'),
+        ),
+      );
+    } on FlashlightUnsupportedPlatformException {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Ліхтарик недоступний'),
+          content: const Text(
+            'Керування ліхтариком підтримується лише на Android.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Зрозуміло'),
+            ),
+          ],
+        ),
+      );
     } on PlatformException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -45,25 +64,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       create: (_) => getIt<SensorCubit>()..load(),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Моніторинг безпеки'),
+          title: GestureDetector(
+            onLongPress: _toggleFlashlight,
+            child: const Text('Моніторинг безпеки'),
+          ),
           actions: <Widget>[
-            IconButton(
-              tooltip: _flashlightEnabled
-                  ? 'Вимкнути ліхтарик'
-                  : 'Увімкнути ліхтарик',
-              onPressed: _flashlightBusy ? null : _toggleFlashlight,
-              icon: _flashlightBusy
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      _flashlightEnabled
-                          ? Icons.flashlight_off
-                          : Icons.flashlight_on,
-                    ),
-            ),
             IconButton(
               tooltip: 'Вийти',
               onPressed: () => context.read<SessionCubit>().signOut(),
