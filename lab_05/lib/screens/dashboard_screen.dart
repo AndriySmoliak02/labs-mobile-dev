@@ -102,6 +102,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.all(16),
                 children: <Widget>[
                   Text(
+                    'Автоматичний вхід · акаунт «Гість»',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
                     _cached
                         ? 'Дані з локального кешу'
                         : 'Останні дані REST API',
